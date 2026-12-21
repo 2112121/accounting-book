@@ -23,11 +23,16 @@ export interface TrendBucket {
   isCurrent: boolean;
 }
 
-// 一開始畫面上顯示幾根
+// 一開始畫面上顯示幾根：寬螢幕／窄螢幕（手機塞 30 根長條會細到看不清楚）
 export const VISIBLE_BUCKETS: Record<TrendGranularity, number> = {
   day: 30,
   week: 12,
   month: 12,
+};
+export const VISIBLE_BUCKETS_NARROW: Record<TrendGranularity, number> = {
+  day: 14,
+  week: 8,
+  month: 6,
 };
 
 // 最多往回算幾根，避免很舊的資料讓「日」產生上千根長條
@@ -54,7 +59,8 @@ const step = (date: Date, g: TrendGranularity, n: number): Date => {
 const labelFor = (start: Date, g: TrendGranularity): Pick<TrendBucket, "label" | "fullLabel"> => {
   if (g === "day") {
     return {
-      label: format(start, "M/d"),
+      // 每根都要標得下，只寫日；每月 1 號才帶月份當分界
+      label: start.getDate() === 1 ? format(start, "M/d") : format(start, "d"),
       fullLabel: `${format(start, "yyyy/M/d")}（${WEEKDAYS[start.getDay()]}）`,
     };
   }

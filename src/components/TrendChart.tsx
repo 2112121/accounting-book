@@ -4,8 +4,12 @@ import {
   buildTrend,
   completedAverage,
   VISIBLE_BUCKETS,
+  VISIBLE_BUCKETS_NARROW,
   type TrendGranularity,
 } from "../utils/trend";
+
+// 卡片寬度小於這個值就改用較少根長條
+const NARROW_WIDTH = 560;
 
 // 收支趨勢長條圖：日／週／月 × 支出／收入，可左右拖曳看更早的資料。
 // 分類組成交給圓餅圖、預算交給預算進度條、明細交給明細列表，這裡只看「時間上的變化」。
@@ -49,11 +53,15 @@ const TrendChart: React.FC<TrendChartProps> = ({ expenses, incomes, onAdd }) => 
   const [granularity, setGranularity] = useState<TrendGranularity>("day");
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < NARROW_WIDTH,
+  );
 
   const records = mode === "expense" ? expenses : incomes;
   const buckets = useMemo(() => buildTrend(records, granularity), [records, granularity]);
   const average = useMemo(() => completedAverage(buckets), [buckets]);
-  const canScrollBack = buckets.length > VISIBLE_BUCKETS[granularity];
+  const visible = (narrow ? VISIBLE_BUCKETS_NARROW : VISIBLE_BUCKETS)[granularity];
+  const canScrollBack = buckets.length > visible;
   const isEmpty = records.length === 0;
 
   // 圖表實例只建一次，之後只換 option
@@ -62,7 +70,10 @@ const TrendChart: React.FC<TrendChartProps> = ({ expenses, incomes, onAdd }) => 
     if (!el) return;
     const chart = echarts.init(el);
     chartRef.current = chart;
-    const observer = new ResizeObserver(() => chart.resize());
+    const observer = new ResizeObserver(() => {
+      chart.resize();
+      setNarrow(el.clientWidth < NARROW_WIDTH);
+    });
     observer.observe(el);
     return () => {
       observer.disconnect();
@@ -76,7 +87,6 @@ const TrendChart: React.FC<TrendChartProps> = ({ expenses, incomes, onAdd }) => 
     if (!chart) return;
     const theme = THEME[mode];
     const total = buckets.length;
-    const visible = VISIBLE_BUCKETS[granularity];
     const coarse = isCoarsePointer();
 
     chart.setOption(
@@ -112,7 +122,8 @@ const TrendChart: React.FC<TrendChartProps> = ({ expenses, incomes, onAdd }) => 
           data: buckets.map((b) => b.label),
           axisTick: { show: false },
           axisLine: { lineStyle: { color: "#E5E1EA" } },
-          axisLabel: { color: "#8E8894", fontSize: 11, hideOverlap: true },
+          // 顯示根數已依寬度調整過，每根都標，不讓 ECharts 自己跳著標
+          axisLabel: { color: "#8E8894", fontSize: 11, interval: 0, hideOverlap: true },
         },
         yAxis: {
           type: "value",
@@ -172,7 +183,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ expenses, incomes, onAdd }) => 
       },
       { notMerge: true },
     );
-  }, [buckets, average, mode, granularity]);
+  }, [buckets, average, mode, granularity, visible]);
 
   return (
     <div className="bg-white bg-opacity-95 backdrop-blur-sm rounded-xl shadow-md border-l-4 border-elora-mint p-5 mb-6 hover:shadow-lg transition-all duration-300">
