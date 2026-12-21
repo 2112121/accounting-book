@@ -6,6 +6,7 @@ import ExpenseForm from "./components/ExpenseForm";
 import type { EntryDraft } from "./types";
 import IncomeForm from "./components/IncomeForm";
 import IncomeAnalysis from "./components/IncomeAnalysis";
+import TrendChart from "./components/TrendChart";
 import RecurringIncomeManagement from "./components/RecurringIncomeManagement";
 import LoginForm from "./components/LoginForm";
 import ProfileForm from "./components/ProfileForm";
@@ -122,12 +123,6 @@ interface LoanNotificationItem {
 interface LeaderboardEndedNotificationItem {
   id: string;
   read?: boolean;
-}
-
-interface AxisTooltipParam {
-  axisValue: string;
-  data?: number;
-  value?: number | string;
 }
 
 declare global {
@@ -437,13 +432,11 @@ const App: React.FC = () => {
   const [pieChartMode, setPieChartMode] = useState<'current' | 'selected' | 'all'>('current'); // 圓餅圖顯示模式
   const [analysisMode, setAnalysisMode] = useState<'expense' | 'income'>('expense'); // 分析圓餅圖：支出/收入
   const [dataRefreshKey, setDataRefreshKey] = useState(0); // 補產定期帳目後用來重新載入清單
-  const [analysisDailyMode, setAnalysisDailyMode] = useState<'expense' | 'income'>('expense'); // 每日趨勢：支出/收入（獨立）
   const [historyMode, setHistoryMode] = useState<'all' | 'expense' | 'income'>('all'); // 歷史明細：全部/支出/收入
   const [pieChartMonth, setPieChartMonth] = useState<string>(
     new Date().toISOString().slice(0, 7) // 默認為當前月份，格式為 YYYY-MM
   );
 const chartRef = useRef<HTMLDivElement>(null);
-  const dailyChartRef = useRef<HTMLDivElement>(null);
   const {
     currentUser,
     logout,
@@ -610,7 +603,6 @@ const chartRef = useRef<HTMLDivElement>(null);
 
   // 用 useRef 儲存圖表實例，避免 stale closure 問題
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
-  const dailyChartInstanceRef = useRef<echarts.ECharts | null>(null);
 
   const [chartsKey, setChartsKey] = useState(0);
   // 添加圖例選擇狀態管理
@@ -1029,222 +1021,6 @@ const chartRef = useRef<HTMLDivElement>(null);
     }
   };
 
-  // 每日趨勢圖初始化函數 - 移到useEffect外部
-  const createEmptyDailyChart = useCallback(() => {
-    if (!dailyChartRef.current) {
-      return;
-    }
-
-    // 先清除舊的實例
-    if (dailyChartInstanceRef.current) {
-      try {
-        dailyChartInstanceRef.current.dispose();
-      } catch (_e) { /* noop */ }
-      dailyChartInstanceRef.current = null;
-    }
-
-    // 創建新實例
-    try {
-      const chart = echarts.init(dailyChartRef.current);
-
-      // 設置空狀態 - 改為顯示空白圖表而非"暫無數據"文字
-      chart.setOption({
-        // 刪除標題配置
-        tooltip: {
-          trigger: "axis",
-          formatter: function (params: AxisTooltipParam[]) {
-            return `${params[0].axisValue}<br/>支出金額: NT$${params[0].data}`;
-          },
-          confine: true,
-        },
-        grid: {
-          left: "3%",
-          right: "4%",
-          bottom: "15%",
-          containLabel: true,
-        },
-        xAxis: {
-          type: "category",
-          data: ["週一", "週二", "週三", "週四", "週五", "週六", "週日"],
-          axisLine: { lineStyle: { color: "#999" } }, // 顏色調淡，從 #666 到 #999
-          axisLabel: {
-            color: "#666", // 顏色調淡，從 #2E2E2E 到 #666
-          },
-        },
-        yAxis: {
-          type: "value",
-          axisLine: { lineStyle: { color: "#999" } }, // 顏色調淡，從 #666 到 #999
-          axisLabel: {
-            formatter: "{value} 元",
-            color: "#666", // 顏色調淡，從 #2E2E2E 到 #666
-          },
-        },
-        series: [
-          {
-            name: "每日支出",
-            type: "bar",
-            data: [0, 0, 0, 0, 0, 0, 0], // 顯示空數據而非提示文字
-            barMaxWidth: 24,
-            barCategoryGap: "45%",
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "#B8E3C9" },
-                { offset: 1, color: "#D4F0DF" },
-              ]),
-            },
-          },
-        ],
-      });
-
-      dailyChartInstanceRef.current = chart;
-    } catch (_e) { /* noop */ }
-  }, []);
-
-  // 每日趨勢圖初始化函數
-  const initDailyChart = useCallback(() => {
-
-    if (!dailyChartRef.current) {
-      return;
-    }
-
-    // 檢查是否有數據
-    if (!expenses || expenses.length === 0) {
-      createEmptyDailyChart();
-      return;
-    }
-
-    // 先清除舊的實例
-    if (dailyChartInstanceRef.current) {
-      try {
-        dailyChartInstanceRef.current.dispose();
-      } catch (_e) { /* noop */ }
-      dailyChartInstanceRef.current = null;
-    }
-
-    // 創建新實例
-    try {
-      const chart = echarts.init(dailyChartRef.current);
-
-      // 獲取真正的今天日期（不使用緩存的日期）
-      const rightNow = new Date();
-      // 重置時間為0點0分0秒
-      rightNow.setHours(0, 0, 0, 0);
-
-      // 計算每日支出
-      const dailySum: Record<string, number> = {};
-
-      // 獲取最近7天的日期（包括今天）
-      const dates: string[] = [];
-      for (let i = 6; i >= 0; i--) {
-        // 每次創建全新日期對象避免引用問題
-        const date = new Date();
-        // 設置為0點
-        date.setHours(0, 0, 0, 0);
-        // 減去對應天數
-        date.setDate(date.getDate() - i);
-        // 使用YYYY-MM-DD格式作為鍵
-        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-        dates.push(dateKey);
-        dailySum[dateKey] = 0;
-      }
-
-
-      // 計算每天支出總和
-      let hasData = false;
-      expenses.forEach((expense) => {
-        try {
-          // 標準化expense日期為YYYY-MM-DD格式
-          const expenseYear = expense.date.getFullYear();
-          const expenseMonth = String(expense.date.getMonth() + 1).padStart(
-            2,
-            "0",
-          );
-          const expenseDay = String(expense.date.getDate()).padStart(2, "0");
-          const expenseKey = `${expenseYear}-${expenseMonth}-${expenseDay}`;
-
-          if (dailySum[expenseKey] !== undefined) {
-            dailySum[expenseKey] += expense.amount;
-            hasData = true;
-          }
-        } catch (_err) { /* noop */ }
-      });
-
-      // 輸出日期和支出記錄，用於調試
-
-      // 檢查是否所有日期都沒有支出
-      if (!hasData) {
-        createEmptyDailyChart();
-        return;
-      }
-
-      // 準備數據
-      const xAxisData = dates.map((date) => {
-        const parts = date.split("-");
-        return `${parseInt(parts[1])}/${parseInt(parts[2])}`;
-      });
-
-      const seriesData = dates.map((date) => dailySum[date]);
-
-
-      // 設置圖表選項
-      const isMobile = window.innerWidth < 768; // 檢測是否為移動設備
-
-      chart.setOption({
-        // 刪除標題配置
-        tooltip: {
-          trigger: "axis",
-          formatter: function (params: AxisTooltipParam[]) {
-            const value = params[0].value;
-            return `${params[0].axisValue}<br/>支出金額: NT$${value}`;
-          },
-          confine: true,
-        },
-        grid: {
-          left: isMobile ? "10%" : "3%",
-          right: isMobile ? "5%" : "4%",
-          bottom: "15%",
-          containLabel: true,
-        },
-        xAxis: {
-          type: "category",
-          data: xAxisData,
-          axisLine: { lineStyle: { color: "#999" } }, // 顏色調淡，從 #666 到 #999
-          axisLabel: {
-            color: "#666", // 顏色調淡，從 #2E2E2E 到 #666
-          },
-        },
-        yAxis: {
-          type: "value",
-          axisLine: { lineStyle: { color: "#999" } }, // 顏色調淡，從 #666 到 #999
-          axisLabel: {
-            formatter: "{value} 元",
-            color: "#666", // 顏色調淡，從 #2E2E2E 到 #666
-          },
-        },
-        series: [
-          {
-            name: "每日支出",
-            type: "bar",
-            data: seriesData,
-            barMaxWidth: isMobile ? 18 : 24,
-            barCategoryGap: isMobile ? "55%" : "45%",
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "#B8E3C9" },
-                { offset: 1, color: "#D4F0DF" },
-              ]),
-            },
-          },
-        ],
-      });
-
-      dailyChartInstanceRef.current = chart;
-    } catch (_e) {
-      // 出錯時顯示空圖表
-      createEmptyDailyChart();
-    }
-  }, [createEmptyDailyChart, expenses]);
-
   // 完全重寫的數據初始化邏輯
   useEffect(() => {
     const initializeAppData = async () => {
@@ -1310,9 +1086,6 @@ const chartRef = useRef<HTMLDivElement>(null);
                   initPieChart();
                 }
 
-                if (dailyChartRef.current) {
-                  initDailyChart();
-                }
 
                 // 觸發圖表重新渲染事件
                 window.dispatchEvent(new Event("expenses-changed"));
@@ -2846,46 +2619,6 @@ const chartRef = useRef<HTMLDivElement>(null);
     setTimeout(doUpdate, containerWidthChanged ? 320 : 0);
   }, [selectedCategory]);
 
-  // 重構每日趨勢圖初始化
-  useEffect(() => {
-    // 初始化圖表
-    initDailyChart();
-
-    // 處理窗口大小變化
-    const handleResize = () => {
-      if (dailyChartInstanceRef.current) {
-        dailyChartInstanceRef.current.resize();
-
-        // 確保趨勢圖在移動端也能正確顯示
-        const isMobile = window.innerWidth < 768;
-        dailyChartInstanceRef.current.setOption({
-          grid: {
-            left: isMobile ? "10%" : "3%",
-            right: isMobile ? "5%" : "4%",
-            containLabel: true,
-          },
-        });
-      }
-    };
-    window.addEventListener("resize", handleResize);
-
-    // 處理數據變化
-    const handleExpensesChanged = () => {
-      initDailyChart();
-    };
-    window.addEventListener("expenses-changed", handleExpensesChanged);
-  
-  return () => {
-      // 清理
-      if (dailyChartInstanceRef.current) {
-        dailyChartInstanceRef.current.dispose();
-        dailyChartInstanceRef.current = null;
-      }
-      window.removeEventListener("resize", handleResize);
-      window.removeEventListener("expenses-changed", handleExpensesChanged);
-    };
-  }, [initDailyChart]);
-
   // 切回支出圓餅圖時重新初始化（容器從 DOM 消失再出現，需等一幀）
   useEffect(() => {
     if (analysisMode === "expense") {
@@ -2895,16 +2628,6 @@ const chartRef = useRef<HTMLDivElement>(null);
       return () => clearTimeout(t);
     }
   }, [analysisMode, initPieChart]);
-
-  // 切回支出每日趨勢時重新初始化
-  useEffect(() => {
-    if (analysisDailyMode === "expense") {
-      const t = setTimeout(() => {
-        if (dailyChartRef.current) initDailyChart();
-      }, 50);
-      return () => clearTimeout(t);
-    }
-  }, [analysisDailyMode, initDailyChart]);
 
   // 目前選定期間；支出與收入共用同一個判斷
   const selectedPeriod = getPeriodRange(dateGranularity, anchorDate, customRange);
@@ -3307,9 +3030,6 @@ const chartRef = useRef<HTMLDivElement>(null);
             initPieChart();
           }
 
-          if (dailyChartRef.current) {
-            initDailyChart();
-          }
         } catch (_error) { /* noop */ }
       }, 300);
     } else {
@@ -3319,9 +3039,6 @@ const chartRef = useRef<HTMLDivElement>(null);
           createEmptyPieChart();
         }
 
-        if (dailyChartRef.current) {
-          createEmptyDailyChart();
-        }
       }, 300);
     }
   }, [expenses]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -3901,7 +3618,7 @@ const chartRef = useRef<HTMLDivElement>(null);
           {currentUser && <BudgetProgressBars />}
 
 
-          {analysisMode === "income" && <IncomeAnalysis incomes={incomes} onSwitchMode={setAnalysisMode} showSection="pieOnly" />}
+          {analysisMode === "income" && <IncomeAnalysis incomes={incomes} onSwitchMode={setAnalysisMode} />}
 
           {/* 支出分析卡片 */}
           {analysisMode === "expense" && (<>
@@ -4102,34 +3819,10 @@ const chartRef = useRef<HTMLDivElement>(null);
 
           </>)}
 
-          {/* 每日消費趨勢卡片 - 獨立滑動按鈕，與圓餅圖無關 */}
-          <div className="bg-white bg-opacity-95 backdrop-blur-sm rounded-xl shadow-md border-l-4 border-elora-mint p-5 mb-6 hover:shadow-lg transition-all duration-300">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-[#6BBFA0]">每日趨勢</h2>
-              <div style={{ position:"relative", display:"inline-flex", background: analysisDailyMode==="expense" ? "#E07A8D" : "#4EA8DE", borderRadius:"999px", padding:"3px", transition:"background 0.3s ease" }}>
-                <div style={{ position:"absolute", top:"3px", bottom:"3px", left:"3px", width:"calc(50% - 3px)", borderRadius:"999px", background:"white", boxShadow:"0 1px 4px rgba(0,0,0,0.12)", transform: analysisDailyMode==="income" ? "translateX(100%)" : "translateX(0)", transition:"transform 0.3s cubic-bezier(0.4,0,0.2,1)" }} />
-                <button type="button" onClick={() => setAnalysisDailyMode("expense")} style={{ position:"relative", zIndex:1, width:"44px", padding:"5px 0", background:"none", border:"none", outline:"none", boxShadow:"none", cursor:"pointer", fontSize:"12px", fontWeight:600, color: analysisDailyMode==="expense" ? "#E07A8D" : "rgba(255,255,255,0.9)", transition:"color 0.3s ease" }}>支出</button>
-                <button type="button" onClick={() => setAnalysisDailyMode("income")} style={{ position:"relative", zIndex:1, width:"44px", padding:"5px 0", background:"none", border:"none", outline:"none", boxShadow:"none", cursor:"pointer", fontSize:"12px", fontWeight:600, color: analysisDailyMode==="income" ? "#4EA8DE" : "rgba(255,255,255,0.9)", transition:"color 0.3s ease" }}>收入</button>
-              </div>
-            </div>
-            {analysisDailyMode === "expense" ? (
-              expenses && expenses.length > 0 ? (
-                <div ref={dailyChartRef} style={{ height:"300px" }} key={`daily-chart-${expenses.length}`}></div>
-              ) : (
-                <div className="text-center py-8 text-gray-500 h-[300px] flex flex-col items-center justify-center">
-                  <i className="fas fa-chart-bar text-3xl mb-2 text-elora-mint opacity-40"></i>
-                  <p className="mb-3">沒有任何消費明細</p>
-                  <button className="px-4 py-2 bg-[#E07A8D] hover:bg-[#F09CA7] text-white rounded-lg text-sm shadow-sm hover:shadow-md transition-all duration-300 ripple-effect floating" onClick={() => openEntry("expense")}>
-                    <i className="fas fa-plus-circle mr-2"></i>新增消費明細
-                  </button>
-                </div>
-              )
-            ) : (
-              <IncomeAnalysis incomes={incomes} showSection="dailyOnly" noCardWrapper />
-            )}
-          </div>
+          {/* 收支趨勢 - 獨立的支出/收入切換，與圓餅圖無關 */}
+          <TrendChart expenses={expenses} incomes={incomes} onAdd={openEntry} />
 
-          {/* 今日支出 - 放在每日消費趨勢下方 */}
+          {/* 今日支出 - 放在收支趨勢下方 */}
           <div id="expense-details" className="bg-white bg-opacity-95 rounded-xl shadow-md border-l-4 border-elora-pink p-4 sm:p-5 mb-6">
             <div className="flex flex-col mb-4">
               {/* 刪除選項卡切換 */}

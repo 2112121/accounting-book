@@ -18,8 +18,6 @@ interface Income {
 interface IncomeAnalysisProps {
   incomes: Income[];
   onSwitchMode?: (mode: 'expense' | 'income') => void;
-  showSection?: 'both' | 'pieOnly' | 'dailyOnly';
-  noCardWrapper?: boolean;
 }
 
 const incomeCategories = [
@@ -59,12 +57,10 @@ const CHART_COLORS = [
   "#FF8B64", "#C0C6E8", "#9CC3D5", "#FFB3B3", "#D8BBFF",
 ];
 
-const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, showSection = 'both', noCardWrapper = false }) => {
+const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode }) => {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstanceRef = useRef<echarts.ECharts | null>(null);
-  const dailyChartRef = useRef<HTMLDivElement>(null);
   const monthInputRef = useRef<HTMLInputElement>(null);
-  const dailyChartInstanceRef = useRef<echarts.ECharts | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [legendSelectedMap, setLegendSelectedMap] = useState<Record<string, boolean>>({});
@@ -214,147 +210,10 @@ const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, 
     }
   };
 
-  const createEmptyDailyChart = () => {
-    if (!dailyChartRef.current) return;
-    if (dailyChartInstanceRef.current) {
-      try { dailyChartInstanceRef.current.dispose(); } catch (_e) { /* noop */ }
-    }
-    try {
-      const chart = echarts.init(dailyChartRef.current);
-      chart.setOption({
-        tooltip: {
-          trigger: "axis",
-          formatter: (params: any) => `${params[0].axisValue}<br/>收入金額: NT$${params[0].data}`,
-          confine: true,
-        },
-        grid: { left: "3%", right: "4%", bottom: "15%", containLabel: true },
-        xAxis: {
-          type: "category",
-          data: ["週一", "週二", "週三", "週四", "週五", "週六", "週日"],
-          axisLine: { lineStyle: { color: "#999" } },
-          axisLabel: { color: "#666" },
-        },
-        yAxis: {
-          type: "value",
-          axisLine: { lineStyle: { color: "#999" } },
-          axisLabel: { formatter: "{value} 元", color: "#666" },
-        },
-        series: [
-          {
-            name: "每日收入",
-            type: "bar",
-            data: [0, 0, 0, 0, 0, 0, 0],
-            barMaxWidth: 24,
-            barCategoryGap: "45%",
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "#4EA8DE" },
-                { offset: 1, color: "#6BB9E7" },
-              ]),
-            },
-          },
-        ],
-      });
-      dailyChartInstanceRef.current = chart;
-    } catch (_e) { /* noop */ }
-  };
-
-  const initDailyChart = () => {
-    if (!dailyChartRef.current) return;
-    if (!incomes || incomes.length === 0) {
-      createEmptyDailyChart();
-      return;
-    }
-    if (dailyChartInstanceRef.current) {
-      try { dailyChartInstanceRef.current.dispose(); } catch (_e) { /* noop */ }
-    }
-
-    try {
-      const chart = echarts.init(dailyChartRef.current);
-      const dailySum: Record<string, number> = {};
-      const dates: string[] = [];
-      for (let i = 6; i >= 0; i--) {
-        const date = new Date();
-        date.setHours(0, 0, 0, 0);
-        date.setDate(date.getDate() - i);
-        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-        dates.push(dateKey);
-        dailySum[dateKey] = 0;
-      }
-
-      let hasData = false;
-      incomes.forEach((income) => {
-        try {
-          const incomeKey = `${income.date.getFullYear()}-${String(income.date.getMonth() + 1).padStart(2, "0")}-${String(income.date.getDate()).padStart(2, "0")}`;
-          if (dailySum[incomeKey] !== undefined) {
-            dailySum[incomeKey] += income.amount;
-            hasData = true;
-          }
-        } catch (_err) { /* noop */ }
-      });
-
-      if (!hasData) {
-        createEmptyDailyChart();
-        return;
-      }
-
-      const xAxisData = dates.map((date) => {
-        const parts = date.split("-");
-        return `${parseInt(parts[1])}/${parseInt(parts[2])}`;
-      });
-      const seriesData = dates.map((date) => dailySum[date]);
-      const isMobile = window.innerWidth < 768;
-
-      chart.setOption({
-        tooltip: {
-          trigger: "axis",
-          formatter: (params: any) => `${params[0].axisValue}<br/>收入金額: NT$${params[0].value}`,
-          confine: true,
-        },
-        grid: {
-          left: isMobile ? "10%" : "3%",
-          right: isMobile ? "5%" : "4%",
-          bottom: "15%",
-          containLabel: true,
-        },
-        xAxis: {
-          type: "category",
-          data: xAxisData,
-          axisLine: { lineStyle: { color: "#999" } },
-          axisLabel: { color: "#666" },
-        },
-        yAxis: {
-          type: "value",
-          axisLine: { lineStyle: { color: "#999" } },
-          axisLabel: { formatter: "{value} 元", color: "#666" },
-        },
-        series: [
-          {
-            name: "每日收入",
-            type: "bar",
-            data: seriesData,
-            barMaxWidth: isMobile ? 18 : 24,
-            barCategoryGap: isMobile ? "55%" : "45%",
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: "#4EA8DE" },
-                { offset: 1, color: "#6BB9E7" },
-              ]),
-            },
-          },
-        ],
-      });
-      dailyChartInstanceRef.current = chart;
-    } catch (_e) {
-      createEmptyDailyChart();
-    }
-  };
-
   // 初始化/更新圖表（不含 selectedCategory：選類別時不重建圖表）
   useEffect(() => {
     const timer = window.setTimeout(() => {
       initPieChart();
-      initDailyChart();
     }, 100);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -390,10 +249,6 @@ const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, 
         try { chartInstanceRef.current.dispose(); } catch (_e) { /* noop */ }
         chartInstanceRef.current = null;
       }
-      if (dailyChartInstanceRef.current) {
-        try { dailyChartInstanceRef.current.dispose(); } catch (_e) { /* noop */ }
-        dailyChartInstanceRef.current = null;
-      }
     };
   }, []);
 
@@ -401,7 +256,6 @@ const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, 
   useEffect(() => {
     const handleResize = () => {
       chartInstanceRef.current?.resize();
-      dailyChartInstanceRef.current?.resize();
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -442,7 +296,7 @@ const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, 
   return (
     <>
       {/* 收入分析卡片 */}
-      {showSection !== 'dailyOnly' && <div className="relative bg-white bg-opacity-95 backdrop-blur-sm rounded-xl shadow-md border-l-4 border-[#4EA8DE] p-5 mb-6 hover:shadow-lg transition-all duration-300">
+      <div className="relative bg-white bg-opacity-95 backdrop-blur-sm rounded-xl shadow-md border-l-4 border-[#4EA8DE] p-5 mb-6 hover:shadow-lg transition-all duration-300">
         <div className="mb-4">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-lg font-bold text-[#4EA8DE]">收入分析</h2>
@@ -601,39 +455,7 @@ const IncomeAnalysis: React.FC<IncomeAnalysisProps> = ({ incomes, onSwitchMode, 
             </div>
           )}
         </div>
-      </div>}
-
-      {/* 每日收入趨勢卡片 */}
-      {showSection !== 'pieOnly' && (noCardWrapper ? (
-        incomes && incomes.length > 0 ? (
-          <div ref={dailyChartRef} style={{ height: "300px", width: "100%" }} />
-        ) : (
-          <div className="flex items-center justify-center h-[300px]">
-            <div className="text-center">
-              <i className="fas fa-chart-bar text-gray-300 text-4xl mb-4"></i>
-              <p className="text-gray-500">暫無收入數據</p>
-            </div>
-          </div>
-        )
-      ) : (
-        <div className="bg-white bg-opacity-95 rounded-xl shadow-md border-l-4 border-[#6BBFA0] p-5 mb-6">
-          <div className="mb-4">
-            <h2 className="text-lg font-bold text-[#6BBFA0]">每日收入趨勢</h2>
-          </div>
-          {incomes && incomes.length > 0 ? (
-            <div ref={dailyChartRef} style={{ height: "260px", width: "100%" }} />
-          ) : (
-            <div className="flex items-center justify-center h-[260px]">
-              <div className="text-center">
-                <div className="mb-4">
-                  <i className="fas fa-chart-bar text-gray-300 text-4xl"></i>
-                </div>
-                <p className="text-gray-500">暫無收入數據</p>
-              </div>
-            </div>
-          )}
-        </div>
-      ))}
+      </div>
     </>
   );
 };

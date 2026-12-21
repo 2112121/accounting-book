@@ -6,8 +6,10 @@ import { use as registerEcharts } from "echarts/core";
 import { BarChart, PieChart } from "echarts/charts";
 import {
   AxisPointerComponent,
+  DataZoomInsideComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   TitleComponent,
   TooltipComponent,
 } from "echarts/components";
@@ -17,8 +19,10 @@ registerEcharts([
   BarChart,
   PieChart,
   AxisPointerComponent, // tooltip trigger: "axis" 需要
+  DataZoomInsideComponent, // 趨勢圖左右拖曳
   GridComponent,
   LegendComponent,
+  MarkLineComponent, // 趨勢圖平均線
   TitleComponent,
   TooltipComponent,
   CanvasRenderer,
